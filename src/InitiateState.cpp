@@ -461,6 +461,14 @@ namespace raidhook
 
 	static int luaF_dohttpreq(lua_State* L)
 	{
+		// Hardened build: no network access unless the user explicitly creates mods/allow_network.txt.
+		if (Util::GetFileType("mods/allow_network.txt") == Util::FileType::FileType_None)
+		{
+			RAIDHOOK_LOG_WARN("Blocked an HTTP request: network access is disabled (create mods/allow_network.txt to allow it)");
+			lua_settop(L, 0);
+			return 0;
+		}
+
 		int args = lua_gettop(L);
 		int progressReference = 0;
 		if (args >= 3)
@@ -701,7 +709,26 @@ namespace raidhook
 
 	static int luaF_load_native(lua_State* L)
 	{
-		std::string file(lua_tostring(L, 1));
+		// Hardened build: native (DLL) plugins are opt-in and only allowed from inside mods/.
+		if (Util::GetFileType("mods/allow_native_plugins.txt") == Util::FileType::FileType_None)
+			return luaL_error(L, "Native plugins are disabled in this build. Create mods/allow_native_plugins.txt to enable them.");
+
+		std::string file(luaL_checkstring(L, 1));
+		{
+			std::string norm = file;
+			for (char& c : norm)
+			{
+				if (c == '\\')
+					c = '/';
+				else if (c >= 'A' && c <= 'Z')
+					c = (char)(c + 32);
+			}
+			bool ok = norm.rfind("mods/", 0) == 0 && norm.find("..") == std::string::npos &&
+			          norm.find(':') == std::string::npos && norm.size() > 4 &&
+			          norm.compare(norm.size() - 4, 4, ".dll") == 0;
+			if (!ok)
+				return luaL_error(L, "Refusing to load native plugin (must be a .dll inside mods/): %s", file.c_str());
+		}
 
 		try
 		{
@@ -879,9 +906,12 @@ namespace blt
 					                             "Do you want to download the RAID SuperBLT basemod?\n"
 					                        "This is required for using mods", "SuperBLT 'mods/base' folder missing",
 					MB_YESNO); if (result == IDYES) download_blt();*/
-					MessageBox(NULL, "SuperBLT basemod is required to use mods, it will be downloaded now",
-					           "SuperBLT basemod required", MB_OK);
-					download_blt();
+					// Hardened build: nothing is ever downloaded automatically.
+					MessageBox(NULL,
+					           "The BLT base mod (mods/base) is missing, so no mods will be loaded.\n"
+					           "Install it manually from the PAYDAY2-SuperBLT-Lua repository (or with PD2 Mod Manager).\n"
+					           "Nothing has been downloaded.",
+					           "BLT base mod missing", MB_OK);
 					return;
 				}
 

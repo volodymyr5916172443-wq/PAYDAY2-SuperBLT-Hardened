@@ -3,7 +3,6 @@
 #include "assets/assets.h"
 #include "console/console.h"
 #include "signatures/signatures.h"
-#include "updater/updater.h"
 #include "util/util.h"
 
 #include <windows.h>
@@ -49,8 +48,7 @@ void blt::platform::InitPlatform()
 		std::filesystem::remove("IPHLPAPI.dll.old");
 	}
 
-	// run external dll updater
-	CheckForUpdates();
+	// Hardened build: the self-updater (network access + rundll32 child process) has been removed.
 
 	if (!SignatureSearch::Search())
 	{

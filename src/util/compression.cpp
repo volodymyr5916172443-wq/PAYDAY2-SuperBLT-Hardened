@@ -144,8 +144,51 @@ namespace raidhook
 			return files;
 		}
 
+		// Hardened build: reject archive entries that could escape the extraction directory (Zip-Slip) and
+		// entries that are directly executable by Windows.
+		static bool IsSafeArchivePath(const std::string& p)
+		{
+			if (p.empty() || p.size() > 240)
+				return false;
+			if (p.find('\0') != std::string::npos || p.find(':') != std::string::npos)
+				return false;
+			if (p[0] == '/' || p[0] == '\\')
+				return false;
+
+			size_t start = 0;
+			while (start <= p.size())
+			{
+				size_t end = p.find_first_of("/\\", start);
+				if (end == std::string::npos)
+					end = p.size();
+				if (p.substr(start, end - start) == "..")
+					return false;
+				start = end + 1;
+			}
+
+			std::string lower = p;
+			for (char& c : lower)
+				if (c >= 'A' && c <= 'Z')
+					c = (char)(c + 32);
+			static const char* const banned[] = {".exe", ".bat", ".cmd", ".com", ".scr", ".msi",
+			                                     ".ps1", ".vbs", ".vbe", ".wsf", ".hta", ".lnk"};
+			for (const char* ext : banned)
+			{
+				std::string e = ext;
+				if (lower.size() >= e.size() && lower.compare(lower.size() - e.size(), e.size(), e) == 0)
+					return false;
+			}
+			return true;
+		}
+
 		bool WriteFile(const std::string& extractPath, const ZIPFileData& data)
 		{
+			if (!IsSafeArchivePath(data.filepath))
+			{
+				RAIDHOOK_LOG_ERROR(std::string("Refusing unsafe archive entry: ") + data.filepath);
+				return false;
+			}
+
 			const std::string finalWritePath = extractPath + "/" + data.filepath;
 			Util::EnsurePathWritable(finalWritePath);
 

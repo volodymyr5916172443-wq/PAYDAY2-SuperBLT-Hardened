@@ -11,7 +11,6 @@
 namespace raidhook
 {
 
-	void download_blt();
 	struct HTTPItem;
 
 	typedef void (*HTTPCallback)(HTTPItem* httpItem);
